@@ -21,13 +21,13 @@ const FILLED = 1;
 const EMPTY = 2;
 
 // Deterministic work budgets (node counts, not time).
-const MAX_NODES_PER_PUZZLE = 5000;
-const MAX_NODES_TOTAL = 20000;
+const MAX_NODES_PER_PUZZLE = 3000;
+const MAX_NODES_TOTAL = 12000;
 const MAX_TRIALS_PER_PUZZLE = 30000;
 
 let totalNodes = 0;
 let totalLineSolves = 0;
-const MAX_LINE_SOLVES_TOTAL = 300000;
+const MAX_LINE_SOLVES_TOTAL = 200000;
 
 function parsePuzzle(text) {
   const lines = text.trim().split('\n');
@@ -328,14 +328,14 @@ function probe(puzzle, grid, budget) {
   if (status !== 'stuck') return { status, trials };
   const rowDirty = new Uint8Array(H);
   const colDirty = new Uint8Array(W);
+  const countUnknown = () => {
+    let n = 0;
+    for (const v of grid) if (v === UNKNOWN) n++;
+    return n;
+  };
   for (let moved = true; moved; ) {
     moved = false;
-    let setThisPass = 0;
-    const countUnknown = () => {
-      let n = 0;
-      for (const v of grid) if (v === UNKNOWN) n++;
-      return n;
-    };
+    const unknownAtPassStart = countUnknown();
     for (let cell = 0; cell < grid.length; cell++) {
       if (grid[cell] !== UNKNOWN) continue;
       if (trials + 2 > budget) return { status: 'stuck', trials };
@@ -390,10 +390,8 @@ function probe(puzzle, grid, budget) {
       }
       if (changed) {
         moved = true;
-        const before = countUnknown();
         status = propagate(puzzle, grid, rowDirty, colDirty);
         if (status !== 'stuck') return { status, trials };
-        setThisPass += before - countUnknown();
       }
       if (trials >= budget) return { status: 'stuck', trials };
       if (totalLineSolves >= MAX_LINE_SOLVES_TOTAL) return { status: 'stuck', trials };
@@ -401,7 +399,9 @@ function probe(puzzle, grid, budget) {
     // A pass that settles almost nothing on a mostly-unknown grid is not
     // going to converge: stop probing and let the search (or the next
     // puzzle) have the work budget.
-    if (moved && setThisPass < 10 && countUnknown() > 100) return { status: 'stuck', trials };
+    if (moved && unknownAtPassStart - countUnknown() < 10 && countUnknown() > 100) {
+      return { status: 'stuck', trials };
+    }
   }
   return { status: 'stuck', trials };
 }
